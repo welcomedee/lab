@@ -1,0 +1,355 @@
+import random
+import math
+def objective_function(x):
+    return x * math.sin(10 * math.pi * x) + 2.0
+def initialize_population(pop_size, bounds):
+    return [random.uniform(bounds[0], bounds[1]) for _ in range(pop_size)]
+def fitness(x, maximize=True):
+    val = objective_function(x)
+    return val if maximize else -val
+def selection(pop, maximize=True):
+    i, j = random.sample(range(len(pop)), 2)
+    if fitness(pop[i], maximize) > fitness(pop[j], maximize):
+        return pop[i]
+    else:
+        return pop[j]
+def crossover(parent1, parent2, crossover_rate=0.9):
+    if random.random() < crossover_rate:
+        alpha = random.random()
+        child = alpha * parent1 + (1 - alpha) * parent2
+        return child
+    else:
+        return parent1
+def mutate(x, mutation_rate=0.1, bounds=(-1, 2)):
+    if random.random() < mutation_rate:
+        x = x + random.uniform(-0.1, 0.1)
+        x = max(bounds[0], min(bounds[1], x))
+    return x
+def genetic_algorithm(pop_size=50, generations=100, bounds=(-1, 2), maximize=True):
+    population = initialize_population(pop_size, bounds)
+    best = population[0]
+    for gen in range(generations):
+        new_population = []
+        for _ in range(pop_size):
+            parent1 = selection(population, maximize)
+            parent2 = selection(population, maximize)
+            child = crossover(parent1, parent2)
+            child = mutate(child, bounds=bounds)
+            new_population.append(child)
+        population = new_population
+        for ind in population:
+            if fitness(ind, maximize) > fitness(best, maximize):
+                best = ind
+        if gen % 10 == 0:
+            print(f"Generation {gen}, Best: x={best:.5f}, f(x)={objective_function(best):.5f}")
+    return best
+best_solution = genetic_algorithm()
+print("\nOptimal Solution Found:")
+print(f"x = {best_solution:.5f}, f(x) = {objective_function(best_solution):.5f}")
+--------------------------------------------------------------------------------------------
+import random
+
+def random_state(n):
+    return [random.randint(0, n - 1) for _ in range(n)]
+
+def fitness(state):
+    n = len(state)
+    total_pairs = n * (n - 1) // 2
+    attacking = 0
+    
+    for i in range(n):
+        for j in range(i + 1, n):
+            if state[i] == state[j]:
+                attacking += 1
+            elif abs(state[i] - state[j]) == abs(i - j):
+                attacking += 1
+                
+    return total_pairs - attacking
+
+def get_neighbors(state):
+    neighbors = []
+    n = len(state)
+    
+    for col in range(n):
+        for row in range(n):
+            if state[col] != row:
+                neighbor = list(state)
+                neighbor[col] = row
+                neighbors.append(neighbor)
+                
+    return neighbors
+
+def hill_climbing(n):
+    current = random_state(n)
+    current_fitness = fitness(current)
+
+    while True:
+        neighbors = get_neighbors(current)
+        if not neighbors:
+            break
+
+        neighbor = max(neighbors, key=lambda x: fitness(x))
+        neighbor_fitness = fitness(neighbor)
+
+        if neighbor_fitness <= current_fitness:
+            break
+        else:
+            current, current_fitness = neighbor, neighbor_fitness
+
+    return current, current_fitness
+
+def random_restart_hill_climbing(n, max_restarts=1000):
+    best_solution = None
+    best_fitness = -1
+    
+    goal_fitness = (n * (n - 1)) // 2
+
+    for restart in range(max_restarts):
+        solution, score = hill_climbing(n)
+        
+        if score > best_fitness:
+            best_solution, best_fitness = solution, score
+            
+        if best_fitness == goal_fitness:
+            print(f"Solution found after {restart+1} restarts")
+            return best_solution, best_fitness
+
+    print("Max restarts reached, best solution found so far")
+    return best_solution, best_fitness
+
+def print_board(state):
+    n = len(state)
+    for row in range(n):
+        line = ""
+        for col in range(n):
+            if state[col] == row:
+                line += " Q "
+            else:
+                line += " . "
+        print(line)
+    print("\n")
+
+if __name__ == "__main__":
+    N = 8
+    solution, score = random_restart_hill_climbing(N, max_restarts=500)
+
+    print("Final Solution (row positions of queens):", solution)
+    print("Fitness (non-attacking pairs):", score)
+    
+    if score == (N * (N - 1)) // 2:
+        print("Valid Solution Found")
+    else:
+        print("Local Maxima but Best Found")
+
+    print("\nVisual Board:")
+    print_board(solution)
+-------------------------------------------------------------------------------------------
+import numpy as np
+import math
+import random
+import matplotlib.pyplot as plt
+
+def euclidean_distance_matrix(coords):
+    diff = coords[:, None, :] - coords[None, :, :]
+    return np.sqrt(np.sum(diff**2, axis=-1))
+
+def tour_length(route, dist_matrix):
+    n = len(route)
+    return sum(dist_matrix[route[i], route[(i+1) % n]] for i in range(n))
+
+def two_opt_swap(route):
+    a, b = sorted(random.sample(range(len(route)), 2))
+    new_route = route[:a] + route[a:b+1][::-1] + route[b+1:]
+    return new_route
+
+def simulated_annealing(coords, T0=100, Tmin=1e-3, alpha=0.995, max_iter=20000):
+    n = len(coords)
+    dist_matrix = euclidean_distance_matrix(coords)
+    
+    route = list(range(n))
+    random.shuffle(route)
+    
+    best_route = route[:]
+    current_cost = tour_length(route, dist_matrix)
+    best_cost = current_cost
+    
+    T = T0
+    history = [best_cost]
+    
+    for it in range(max_iter):
+        candidate = two_opt_swap(route)
+        candidate_cost = tour_length(candidate, dist_matrix)
+        
+        delta = candidate_cost - current_cost
+        
+        if delta < 0 or random.random() < math.exp(-delta / T):
+            route = candidate
+            current_cost = candidate_cost
+            
+            if current_cost < best_cost:
+                best_cost = current_cost
+                best_route = route[:]
+        
+        history.append(best_cost)
+        
+        T *= alpha
+        if T < Tmin:
+            break
+            
+    return best_route, best_cost, history
+
+if __name__ == "__main__":
+    np.random.seed(42)
+    coords = np.random.rand(30, 2) * 100
+    
+    best_route, best_cost, history = simulated_annealing(coords)
+    
+    print(f"Best tour Length: {best_cost:.2f}")
+    
+    plt.figure(figsize=(6, 4))
+    plt.plot(history)
+    plt.xlabel("Iteration")
+    plt.ylabel("Best Tour Length")
+    plt.title("Simulated Annealing Progress")
+    plt.show()
+    
+    plt.figure(figsize=(6, 6))
+    ordered_coords = coords[best_route + [best_route[0]]]
+    plt.plot(ordered_coords[:, 0], ordered_coords[:, 1], 'o-', markersize=8)
+    plt.title(f"Final Tour (Length = {best_cost:.2f})")
+    plt.show()
+--------------------------------------------------------------------------------------
+import numpy as np
+import random
+
+distances = np.array([
+    [0, 2, 9, 10],
+    [2, 0, 6, 4],
+    [9, 6, 0, 8],
+    [10, 4, 8, 0]
+])
+
+n = distances.shape[0]
+
+alpha, beta = 1, 2
+rho = 0.1
+Q = 100
+n_ants = 4
+n_iterations = 20
+
+pheromone = np.ones((n, n))
+
+def tour_length(tour):
+    return sum(distances[tour[i], tour[(i+1)%n]] for i in range(n))
+
+best_tour, best_len = None, float('inf')
+
+for it in range(n_iterations):
+    all_tours = []
+    for k in range(n_ants):
+        start = random.randint(0, n-1)
+        tour = [start]
+        visited = set(tour)
+        while len(tour) < n:
+            i = tour[-1]
+            probs = []
+            for j in range(n):
+                if j not in visited:
+                    tau = pheromone[i,j]**alpha
+                    eta = (1.0 / (distances[i,j]+1e-12))**beta
+                    probs.append((j, tau*eta))
+            total = sum(val for _, val in probs)
+            r = random.random() * total
+            cum = 0
+            for j,val in probs:
+                cum += val
+                if r <= cum:
+                    tour.append(j)
+                    visited.add(j)
+                    break
+        all_tours.append(tour)
+
+    pheromone *= (1-rho)
+
+    for tour in all_tours:
+        L = tour_length(tour)
+        if L < best_len:
+            best_tour, best_len = tour, L
+        deposit = Q/L
+        for i in range(n):
+            a, b = tour[i], tour[(i+1)%n]
+            pheromone[a,b] += deposit
+            pheromone[b,a] += deposit
+
+    print(f"Iter {it+1}: best Length = {best_len}")
+
+print("Best tour:", best_tour, "Length =", best_len)
+-------------------------------------------------------------------------------------------
+import numpy as np
+import matplotlib.pyplot as plt
+
+def fitness_function(chromosome, adjacency_matrix):
+    conflicts = 0
+    for i in range(len(chromosome)):
+        for j in range(len(chromosome)):
+            if adjacency_matrix[i][j] == 1 and chromosome[i] == chromosome[j]:
+                conflicts += 1
+    return 1 / (1 + conflicts)
+
+def selection(population, fitness_values):
+    probs = fitness_values / np.sum(fitness_values)
+    idx = np.random.choice(len(population), size=2, p=probs, replace=False)
+    return population[idx[0]], population[idx[1]]
+
+def crossover(parent1, parent2):
+    mask = np.random.rand(len(parent1)) < 0.5
+    child1 = np.where(mask, parent1, parent2)
+    child2 = np.where(mask, parent2, parent1)
+    return child1, child2
+
+def mutate(chromosome, num_colors, mutation_rate=0.1):
+    for i in range(len(chromosome)):
+        if np.random.rand() < mutation_rate:
+            chromosome[i] = np.random.randint(0, num_colors)
+    return chromosome
+
+def genetic_graph_coloring(adjacency_matrix, num_colors=4, pop_size=50, generations=100):
+    num_nodes = len(adjacency_matrix)
+    population = [np.random.randint(0, num_colors, size=num_nodes) for _ in range(pop_size)]
+    best_fitness_history = []
+
+    for gen in range(generations):
+        fitness_values = np.array([fitness_function(ind, adjacency_matrix) for ind in population])
+        best_fitness = np.max(fitness_values)
+        best_fitness_history.append(best_fitness)
+
+        new_population = []
+        for _ in range(pop_size // 2):
+            p1, p2 = selection(population, fitness_values)
+            c1, c2 = crossover(p1, p2)
+            new_population.append(mutate(c1, num_colors))
+            new_population.append(mutate(c2, num_colors))
+        population = new_population
+
+    best_idx = np.argmax(fitness_values)
+    return population[best_idx], best_fitness, best_fitness_history
+
+adjacency_matrix = np.array([
+    [0, 1, 1, 0, 0],
+    [1, 0, 1, 1, 0],
+    [1, 1, 0, 1, 1],
+    [0, 1, 1, 0, 1],
+    [0, 0, 1, 1, 0]
+])
+
+best_solution, best_fit, history = genetic_graph_coloring(adjacency_matrix, num_colors=3, generations=200)
+
+print("Best Coloring:", best_solution)
+print("Best Fitness:", best_fit)
+
+plt.plot(history)
+plt.title("Convergence Curve (Graph Coloring using GA)")
+plt.xlabel("Generations")
+plt.ylabel("Best Fitness")
+plt.grid(True)
+plt.show()
